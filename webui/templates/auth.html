@@ -1,0 +1,67 @@
+{% set titles = {"setup": "Create the first account", "login": "Sign in", "code": "Enter your code", "enrol": "Set up your authenticator", "recovery": "Save your recovery codes", "invite": "Welcome, " ~ name} %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#3a0ca3">
+    <title>{{ titles[step] }} | Proxmox Gateway</title>
+    <link rel="icon" href="/static/icon.svg">
+    <link rel="stylesheet" href="/static/app.css?v={{ v }}">
+  </head>
+  <body class="door">
+    <aside>Proxmox Gateway<svg viewBox="0 0 460 300" aria-hidden="true"><g fill="#5a35bd"><rect width="270" height="94" rx="10"/><rect x="278" width="182" height="94" rx="10"/><rect y="102" width="150" height="94" rx="10"/><rect x="158" y="102" width="302" height="94" rx="10"/><rect y="204" width="222" height="94" rx="10"/></g><g fill="#4cc9f0"><path d="M0 62h270v22a10 10 0 0 1-10 10H10a10 10 0 0 1-10-10zM158 176h302v10a10 10 0 0 1-10 10H168a10 10 0 0 1-10-10z"/></g><g fill="#b98be0"><path d="M278 78h182v6a10 10 0 0 1-10 10H288a10 10 0 0 1-10-10zM0 134h150v52a10 10 0 0 1-10 10H10a10 10 0 0 1-10-10zM0 262h222v26a10 10 0 0 1-10 10H10a10 10 0 0 1-10-10z"/></g><rect x="231" y="205" width="228" height="92" rx="9" fill="none" stroke="#a894e6" stroke-width="2" stroke-dasharray="7 6"/></svg></aside>
+    <main>
+      <div>
+        <h1>{{ titles[step] }}</h1>
+        <p class="lead">{% if step == "setup" %}This account can manage everything. You need the current gateway password to create it.{% elif step == "code" %}Open your authenticator app and type the 6-digit code for Proxmox Gateway.{% elif step == "enrol" %}Scan this with an app such as Google Authenticator, Microsoft Authenticator or 1Password. You will need a code from it every time you sign in.{% elif step == "recovery" %}If you lose your phone, each of these signs you in once instead of a code. Keep them somewhere safe. They are not shown again.{% elif step == "invite" %}Choose a password. Next, you will connect an authenticator app.{% endif %}</p>
+      </div>
+      {% for m in get_flashed_messages() %}
+        <p class="notice" role="alert">{{ m }}</p>
+      {% endfor %}
+      {% if step == "recovery" %}
+        <ul class="codes mono">
+          {% for c in codes %}
+            <li>{{ c }}</li>
+          {% endfor %}
+        </ul>
+        <a class="btn go" href="/">I have saved them</a>
+      {% else %}
+        <form method="post">
+          <input type="hidden" name="csrf" value="{{ csrf() }}">
+          {% if step == "setup" %}
+            <div><label for="current">Current gateway password</label><input id="current" name="current" type="password" autocomplete="off" required autofocus></div>
+          {% endif %}
+          {% if step in ("setup", "login") %}
+            <div><label for="name">Name</label><input id="name" name="name" value="{{ request.form.name }}" autocomplete="username" autocapitalize="off" spellcheck="false" required{% if step == "login" %} autofocus{% endif %}></div>
+          {% endif %}
+          {% if step in ("setup", "login", "invite") %}
+            <div>
+              <label for="password">{{ "Password" if step == "login" else "New password" }}</label><input id="password" name="password" type="password" autocomplete="{{ 'current-password' if step == 'login' else 'new-password' }}" required{% if step != "login" %} minlength="12"{% endif %}>
+              {% if step != "login" %}
+                <p class="hint">At least 12 characters. A few unrelated words work well.</p>
+              {% endif %}
+            </div>
+          {% endif %}
+          {% if step == "enrol" %}
+            <img class="qr" src="{{ qr }}" alt="QR code for your authenticator app">
+            <details>
+              <summary>I cannot scan it</summary>
+              <p>Type this key into the app instead:</p>
+              <p class="mono">{{ secret }}</p>
+            </details>
+          {% endif %}
+          {% if step in ("code", "enrol") %}
+            <div><label for="code">{{ "6-digit code" if step == "enrol" else "6-digit code or recovery code" }}</label><input id="code" class="code-in" name="code" autocomplete="one-time-code"{% if step == "enrol" %} inputmode="numeric"{% endif %} maxlength="13" required autofocus></div>
+          {% endif %}
+          <button class="btn go">{{ {"setup": "Create account", "login": "Continue", "code": "Sign in", "enrol": "Connect app", "invite": "Continue"}[step] }}</button>
+        </form>
+        {% if step == "code" %}
+          <a href="/login">Use a different account</a>
+        {% elif step == "login" %}
+          <p class="hint">Forgotten your password? Ask an admin for a reset link.</p>
+        {% endif %}
+      {% endif %}
+    </main>
+  </body>
+</html>

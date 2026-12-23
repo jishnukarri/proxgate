@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+
+{% block title %}
+  {{ x.name }}
+{% endblock %}
+
+{% block main %}
+  {% set url = "/guests/" ~ x.machine ~ "/" ~ x.vmid %}
+  {% set api = "/api" ~ url %}
+  {% set on = x.status == "running" %}
+  {% set life = is_lifeline(x) %}
+  {% set lock = x.name if life else "" %}
+  {% set cut = "This page and every public site reach home through " ~ x.name ~ ". You will lose this page, and can only undo it from home." if life else "" %}
+  <div class="top">
+    <div class="live" id="head">
+      <div>
+        <a class="back" href="/guests">Containers</a>
+        <h1>{{ x.name }}</h1>
+        <p>{{ m.ref }} {{ x.vmid }} on {{ m.name }}. {% if not m.ok %}<span class="bad">{{ m.name }} is not answering. Last reading {{ ago(m.seen) }}.</span>{% elif on %}Running for {{ span(x.uptime) }}.{% else %}Stopped.{% endif %}{% if x.lock %} Busy: {{ x.lock }}.{% endif %}</p>
+      </div>
+    </div>
+    {% if can %}
+      <div class="live" id="power">
+        <div class="acts">
+          {% if on %}
+            <a class="btn go" href="{{ url }}/terminal">{{ ui.icon("terminal") }}Open terminal</a>
+            {{ ui.act(api ~ "/power", "Restart", {"action": "reboot"}, "Restart " ~ x.name ~ "?", cut or "It is offline until it has started again, usually under a minute.", lock) }}
+            {{ ui.act(api ~ "/power", "Shut down", {"action": "shutdown"}, "Shut down " ~ x.name ~ "?", cut or (sites|map(attribute="domain")|join(", ") ~ " will stop working until you start it again." if sites else "It stays off until you start it again."), lock) }}
+            {{ ui.act(api ~ "/power", "Force off", {"action": "stop"}, "Force " ~ x.name ~ " off?", cut or "This is like pulling the plug, and unsaved data can be lost. Use it only when Shut down does not work.", lock, cls="danger") }}
+          {% else %}
+            {{ ui.act(api ~ "/power", "Start", {"action": "start"}, cls="go") }}
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+  <nav class="tabs" aria-label="{{ x.name }}">
+    {% for k, label in tabs %}
+      <a href="{{ url }}{{ '/' ~ k if k }}"{% if k == tab %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  {% if offline %}
+    <p class="notice">{{ ui.icon("alert") }}{{ offline }}</p>
+  {% endif %}
+  {% if tab == "" %}
+    <div class="live {{ tone(x.machine) }}" id="now">
+      <section class="panel">
+        <h2>Right now</h2>
+        <dl class="facts">
+          <div>
+            <dt>CPU</dt>
+            <dd>{% if on %}{{ "%.1f"|format((x.cpu or 0) * 100) }}% of {% endif %}{{ x.maxcpu }} core{{ "" if x.maxcpu == 1 else "s" }}{% if on %}{{ ui.meter(((x.cpu or 0) * 100)|round|int, 90) }}{% endif %}</dd>
+          </div>
+          <div>
+            <dt>Memory</dt>
+            <dd>{% if on %}{{ size(x.mem) }} of {{ size(x.maxmem) }}{{ ui.meter(pct(x.mem, x.maxmem), 90) }}{% else %}Up to {{ size(x.maxmem) }}{% endif %}</dd>
+          </div>
+          <div>
+            <dt>Disk</dt>
+            <dd>{% if x.disk %}{{ size(x.disk) }} of {{ size(x.maxdisk) }}{{ ui.meter(pct(x.disk, x.maxdisk), 85) }}{% else %}{{ size(x.maxdisk) }}{% endif %}</dd>
+          </div>
+          <div>
+            <dt>Address at home</dt>
+            <dd>{{ (x.ips or [])|join(", ") or "None" }}</dd>
+          </div>
+          <div>
+            <dt>Starts with {{ m.name }}</dt>
+            <dd>{{ "Yes" if x.onboot else "No" }}</dd>
+          </div>
+          <div>
+            <dt>Network since start</dt>
+            <dd>{{ size(x.netin) }} in, {{ size(x.netout) }} out</dd>
+          </div>
+        </dl>
+      </section>
+      <section class="panel">
+        <h2>Public access</h2>
+        {% if sites or ports %}
+          <div class="scroll">
+            <table class="stack">
+              <tbody>
+                {% for s in sites %}
+                  <tr>
+                    <td class="brk"><strong><a href="https://{{ s.domain }}" target="_blank" rel="noopener noreferrer">{{ s.domain }}</a></strong></td>
+                    <td class="soft">to port {{ s.port }}</td>
+                    <td>{{ ui.answers(s) }}</td>
+                  </tr>
+                {% endfor %}
+                {% for p in ports %}
+                  <tr>
+                    <td><strong>{{ p.protocol|upper }} port {{ p.external_port }}</strong></td>
+                    <td class="soft">to port {{ p.internal_port }}</td>
+                    <td></td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="empty">Only reachable from home.{% if me.admin %} <a href="/sites">Give it a public address</a>{% endif %}</p>
+        {% endif %}
+      </section>
+    </div>
+    {% if notes is defined %}
+      {{ ui.notes_panel(notes, api) }}{% endif %} {{ ui.charts(charts or [], frame or "day", frames or {}) }}
+  {% elif connect %}
+    {% include "_connect.html" %}
+  {% elif blocked %}
+    <section class="panel">
+      <p class="empty">{{ blocked }}</p>
+    </section>
+  {% elif tab == "files" %}
+    {% include "_files.html" %}
+  {% elif tab == "updates" and not offline %}
+    {% include "_updates.html" %}
+  {% elif tab == "snapshots" %}
+    <section class="panel">
+      <h2>Snapshots</h2>
+      <p class="hint">A snapshot is a quick point to go back to, for example before an update. It lives on the same disk, so it does not replace a backup.</p>
+      {% if can %}
+        <form class="form" data-api="{{ api }}/snapshots" data-reset>
+          <div><label for="sn">Name</label><input id="sn" name="name" required pattern="[A-Za-z][A-Za-z0-9_\-]{1,39}" title="Start with a letter, then letters, numbers, dashes or underscores" placeholder="before-update"></div>
+          <div><label for="nt">Note, if useful</label><input id="nt" name="note" maxlength="200"></div>
+          <div class="acts"><button class="btn go">Take snapshot</button></div>
+        </form>
+      {% endif %}
+    </section>
+    <section class="panel live" id="live">
+      {% if snaps %}
+        <div class="scroll">
+          <table class="stack">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Taken</th>
+                <th>Note</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for s in snaps %}
+                <tr>
+                  <td><strong>{{ s.name }}</strong></td>
+                  <td class="nowrap">{{ when(s.snaptime) }}</td>
+                  <td class="soft brk">{{ s.description or "" }}</td>
+                  <td>
+                    {% if can %}
+                      <div class="acts">
+                        {{ ui.act(api ~ "/snapshots/" ~ s.name ~ "/rollback", "Go back to this", {}, "Take " ~ x.name ~ " back to " ~ s.name ~ "?", "Everything changed since " ~ when(s.snaptime) ~ " is lost. " ~ cut, lock, cls="s") }}
+                        {{ ui.act(api ~ "/snapshots/" ~ s.name ~ "/delete", "Delete", {}, "Delete snapshot " ~ s.name ~ "?", x.name ~ " itself is not changed.", cls="s danger") }}
+                      </div>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% elif not offline %}
+        <p class="empty">No snapshots yet.</p>
+      {% endif %}
+    </section>
+  {% elif tab == "backups" %}
+    {% if can %}
+      <section class="panel">
+        <h2>Back up now</h2>
+        {% if targets %}
+          <form class="form" data-api="{{ api }}/backup">
+            <div>
+              <label for="st">Keep it on</label>
+              <select id="st" name="storage">
+                {% for s in targets %}
+                  <option value="{{ s.storage }}">{{ s.storage }}, {{ size(s.avail) }} left</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="acts"><button class="btn go">Back up {{ x.name }}</button></div>
+          </form>
+          <p class="hint">It keeps running while it is backed up.</p>
+        {% elif not offline %}
+          <p class="empty">No storage on {{ m.name }} is set up to hold backups.</p>
+        {% endif %}
+      </section>
+    {% endif %}
+    <section class="panel live" id="live">
+      <h2>Backups of {{ x.name }}</h2>
+      {% if backups %}
+        <div class="scroll">
+          <table class="stack">
+            <thead>
+              <tr>
+                <th>Made</th>
+                <th>Size</th>
+                <th>Stored on</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for b in backups %}
+                <tr>
+                  <td>{{ when(b.ctime) }}</td>
+                  <td>{{ size(b.size) }}</td>
+                  <td>{{ b.storage }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if me.admin %}
+          <p class="hint"><a href="/backups">Restore or delete backups</a></p>
+        {% endif %}
+      {% elif not offline %}
+        <p class="empty">There is no backup of {{ x.name }}. If its disk fails, everything in it is gone.</p>
+      {% endif %}
+    </section>
+  {% elif tab == "settings" and cfg %}
+    <section class="panel">
+      <h2>Processor and memory</h2>
+      <form class="form" data-api="{{ api }}/resources">
+        <div>
+          <label for="co">Cores</label><input id="co" name="cores" type="number" min="1" max="{{ m.node.maxcpu }}" value="{{ cfg.cores or m.node.maxcpu }}" required>
+          <p class="hint">{{ m.name }} has {{ m.node.maxcpu }}.</p>
+        </div>
+        <div>
+          <label for="me">Memory, MB</label><input id="me" name="memory" type="number" min="64" value="{{ cfg.memory or 512 }}" required>
+          <p class="hint">{{ m.name }} has {{ size(m.node.maxmem) }} in total.</p>
+        </div>
+        {% if x.type == "lxc" %}
+          <div><label for="sw">Swap, MB</label><input id="sw" name="swap" type="number" min="0" value="{{ cfg.swap if cfg.swap is defined else 512 }}" required></div>
+        {% endif %}
+        <label class="check wide"><input type="checkbox" name="onboot"{% if cfg.onboot %} checked{% endif %}><span>Start with {{ m.name }}<span class="hint">Without this it stays off after a power cut or restart.</span></span></label>
+        <div class="acts"><button class="btn go">Save</button></div>
+      </form>
+    </section>
+    {% if x.type == "lxc" %}
+      <section class="panel">
+        <h2>Address</h2>
+        <p class="hint">Sites and ports that lead here follow the new address within a minute. Anything else that uses the old one needs changing by hand.</p>
+        <form class="form" data-api="{{ api }}/network" data-confirm="Change the address of {{ x.name }}?" data-detail="{{ cut or 'Connections to it drop for a moment.' }}"{% if lock %} data-name="{{ lock }}"{% endif %}>
+          {{ ui.address_fields(net) }}
+          <div><label for="dns">DNS servers</label><input id="dns" name="dns" value="{{ cfg.nameserver or '' }}" placeholder="Same as {{ m.name }}"></div>
+          <div class="acts"><button class="btn go">Save address</button></div>
+        </form>
+        {% if extra_nets %}
+          <p class="hint">It also has {{ extra_nets|join(", ") }}, which you can change in Proxmox.</p>
+        {% endif %}
+      </section>
+      <section class="panel">
+        <h2>Disk</h2>
+        <p>{{ size(x.disk) }} of {{ size(x.maxdisk) }} used.{% if mounts %} Also connected: {% for k, v in mounts %}<span class="mono brk">{{ v }}</span>{{ ", " if not loop.last }}{% endfor %}.{% endif %}</p>
+        <br>
+        <form class="form" data-api="{{ api }}/disk" data-reset data-confirm="Make the disk bigger?" data-detail="Disks can grow, but they cannot shrink again.">
+          <div><label for="gr">Add, GB</label><input id="gr" name="grow" type="number" min="1" max="4096" required></div>
+          <div class="acts"><button class="btn">Grow disk</button></div>
+        </form>
+      </section>
+    {% endif %}
+    <section class="panel">
+      <h2>Copy</h2>
+      <p class="hint">Makes a separate container with the same contents. It also copies the address, so change that before you start it.</p>
+      <form class="form" data-api="{{ api }}/clone" data-then="/guests">
+        <div><label for="cn">Name of the copy</label><input id="cn" name="name" required placeholder="{{ x.name }}-copy"></div>
+        <div class="acts"><button class="btn">Make a copy</button></div>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Delete</h2>
+      <p class="empty">Removes {{ x.name }}, its disk and its snapshots for good. Backups are kept.</p>
+      {% if on %}
+        <p class="hint">Shut it down first.</p>
+      {% else %}
+        <div class="acts">
+          {{ ui.act(api ~ "/delete", "Delete " ~ x.name, {}, "Delete " ~ x.name ~ " for good?", "Its disk and snapshots cannot be recovered. " ~ cut, x.name, "/guests", "danger") }}
+        </div>
+      {% endif %}
+    </section>
+  {% elif tab == "activity" %}
+    <section class="panel live" id="live">
+      <h2>Activity</h2>
+      {% if tasks %}
+        {{ ui.tasklist(tasks, false) }}
+      {% elif not offline %}
+        <p class="empty">Nothing has happened here yet.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

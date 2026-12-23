@@ -1,0 +1,103 @@
+{% macro link(path) %}
+  {{ url }}/files?{{ {"path": path}|urlencode }}
+{% endmacro %}
+{% if path %}
+  <nav class="crumbs" aria-label="Folder">
+    <a href="{{ link('/') }}">{{ x.name }}</a>
+    {% for name, to in crumbs %}
+      <i>/</i>
+      {% if loop.last %}
+        <b aria-current="page">{{ name }}</b>
+      {% else %}
+        <a href="{{ link(to) }}">{{ name }}</a>
+      {% endif %}
+    {% endfor %}
+  </nav>
+  {% if rows is defined %}
+    <section class="panel" data-drop>
+      <div class="head">
+        <input class="filter" type="search" data-filter="#files tr" placeholder="Find in this folder" aria-label="Find in this folder">
+        <div class="acts">
+          <label class="btn go pickfile">Upload files<input class="sr" type="file" multiple data-upload="{{ api }}/upload" data-path="{{ path }}"></label>
+          {% if path != "/" %}
+            <a class="btn" href="{{ url }}/download?{{ {'path': path}|urlencode }}">Download folder</a>
+          {% endif %}
+        </div>
+      </div>
+      <div class="live" id="list" data-still>
+        {% if rows %}
+          <div class="scroll">
+            <table class="stack">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Size</th>
+                  <th>Changed</th>
+                  <th class="opt">Owner</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="files">
+                {% for f in rows %}
+                  <tr data-name-is="{{ f.name }}">
+                    <td>
+                      <div class="name">{% if f.folder %}<svg class="i dir" viewBox="0 0 24 24" aria-hidden="true">{{ ui.paths.folder|safe }}</svg>{% else %}{{ ui.icon("file") }}{% endif %}<strong class="brk"><a href="{{ link(f.path) }}">{{ f.name }}</a></strong>{% if f.link %} <span class="soft">shortcut</span>{% endif %}</div>
+                    </td>
+                    <td class="nowrap">{% if not f.folder and not f.link %}{{ size(f.size) if f.size >= 1048576 else (f.size / 1024)|round(1) ~ " KB" if f.size >= 1024 else f.size ~ " bytes" }}{% endif %}</td>
+                    <td class="nowrap">{{ when(f.changed) }}</td>
+                    <td class="soft nowrap opt">{{ f.owner }}</td>
+                    <td>
+                      <div class="acts">
+                        <a class="btn s" href="{{ url }}/download?{{ {'path': f.path}|urlencode }}">Download</a>
+                        {% if path != "/" %}
+                          {{ ui.act(api ~ "/files/delete", "Delete", {"path": f.path}, "Delete " ~ f.name ~ "?", ("The folder and everything in it are" if f.folder else "It is") ~ " gone for good. There is no recycle bin.", f.name if f.folder else "", cls="s danger") }}
+                        {% endif %}
+                      </div>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <p class="empty" id="none" hidden>Nothing here matches that.</p>
+          {% if hidden %}
+            <p class="hint">{{ hidden }} more are not shown. Use the terminal for a folder this big.</p>
+          {% endif %}
+        {% else %}
+          <p class="empty">This folder is empty. Drop files here to upload them.</p>
+        {% endif %}
+      </div>
+    </section>
+    <section class="panel">
+      <h2>New folder</h2>
+      <form class="form" data-api="{{ api }}/files/folder" data-reset>
+        <input type="hidden" name="path" value="{{ path }}">
+        <div><label for="nf">Name</label><input id="nf" name="name" required autocomplete="off"></div>
+        <div class="acts"><button class="btn">Make folder</button></div>
+      </form>
+    </section>
+  {% else %}
+    <section class="panel">
+      <div class="head">
+        <p class="soft">{{ size(info.size) if info.size >= 1048576 else (info.size / 1024)|round(1) ~ " KB" }}, changed {{ when(info.changed) }}</p>
+        {% if info.file %}
+          <a class="btn" href="{{ url }}/download?{{ {'path': path}|urlencode }}">Download</a>
+        {% endif %}
+      </div>
+      {% if text is defined and text is not none %}
+        <form data-api="{{ api }}/files/save" data-then="{{ link(path) }}"> <input type="hidden" name="path" value="{{ path }}"><input type="hidden" name="changed" value="{{ info.changed }}">{% if "\r\n" in text %}<input type="hidden" name="crlf" value="1">{% endif %} <label for="editor" class="sr">Contents of {{ path }}</label> <textarea id="editor" name="content" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">
+{{ text }}</textarea><br><br> <button class="btn go">Save changes</button> </form>
+      {% else %}
+        <p class="empty">{{ "This file is too big or is not text, so it cannot be shown here. You can download it." if info.file else "This is not an ordinary file, so it cannot be opened." }}</p>
+      {% endif %}
+    </section>
+    <section class="panel">
+      <h2>Rename</h2>
+      <form class="form" data-api="{{ api }}/files/rename" data-then="{{ link(path.rsplit('/', 1)[0] or '/') }}">
+        <input type="hidden" name="path" value="{{ path }}">
+        <div><label for="rn">New name</label><input id="rn" name="name" required value="{{ crumbs[-1][0] }}" autocomplete="off"></div>
+        <div class="acts"><button class="btn">Rename</button></div>
+      </form>
+    </section>
+  {% endif %}
+{% endif %}

@@ -1,0 +1,145 @@
+{% set paths = {
+ "check": '<path d="m5 12.5 4.5 4.5L19 7.5"/>', "x": '<path d="m6 6 12 12M18 6 6 18"/>',
+ "alert": '<path d="M12 4 2.8 19.5h18.4zM12 10v4M12 17v.01"/>', "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
+ "off": '<path d="M12 4v8M7.5 7a7 7 0 1 0 9 0"/>', "busy": '<path d="M12 3a9 9 0 1 0 9 9"/>', "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
+ "folder": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', "file": '<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>',
+ "terminal": '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15H17"/>'} %}
+
+{% macro icon(name) %}
+  <svg class="i" viewBox="0 0 24 24" aria-hidden="true">{{ paths[name]|safe }}</svg>
+{% endmacro %}
+{# One button that performs one action. #}
+
+{% macro act(url, label, values={}, confirm="", detail="", name="", then="", cls="") -%}
+  <form data-api="{{ url }}"{% if confirm %} data-confirm="{{ confirm }}" data-detail="{{ detail }}"{% endif %}{% if name %} data-name="{{ name }}"{% endif %}{% if then %} data-then="{{ then }}"{% endif %}> {%- for k, v in values.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor -%} <button class="btn {{ cls }}">{{ label }}</button></form>
+{%- endmacro %}
+
+{% macro state(status) %}
+  {% if status == "running" %}
+    <span class="state ok">{{ icon("check") }}Running</span>{% else %}<span class="state idle">{{ icon("off") }}Stopped</span>{% endif %}{% endmacro %} {% macro answers(s) %}{% if not s.state %}<span class="state idle">Not checked yet</span>{% elif s.state[0] %}<span class="state ok">{{ icon("check") }}Answering</span>{% else %}<span class="state no">{{ icon("alert") }}Not answering</span>{% endif %}{% endmacro %} {% macro meter(p, hot=80) %}<span class="meter{{ ' hot' if p >= hot }}"><i style="--f:{{ [p, 100]|min }}%"></i></span>
+{% endmacro %}
+
+{% macro charts(items, frame, frames) %}
+  <section class="panel">
+    <div class="head">
+      <h2>History</h2>
+      <nav class="pick" aria-label="Time range">{% for k, label in frames.items() %}<a href="?time={{ k }}"{% if k == frame %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+    </div>
+    {% if items %}
+      <div class="charts">
+        {% for title, c in items %}
+          <figure class="chart">
+            <h3>{{ title }}</h3>
+            {% if c %}
+              <p class="legend">{% for l in c.lines %}<span class="{{ l.css }}"><i></i>{{ l.label }} <b>{{ l.now }}</b>, highest {{ l.peak }}</span>{% endfor %}</p>
+              <svg viewBox="0 0 {{ c.w }} {{ c.h }}" role="img" aria-label="{{ title }}, {{ frames[frame]|lower }}. {% for l in c.lines %}{{ l.label }} now {{ l.now }}, highest {{ l.peak }}. {% endfor %}"> {% for y, t in c.grid %}<path class="g" d="M{{ c.left }} {{ y }}H{{ c.w }}"/><text x="{{ c.left - 8 }}" y="{{ y + 4 }}" text-anchor="end">{{ t }}</text>{% endfor %} {% for l in c.lines %}<path class="area {{ l.css }}" d="{{ l.area }}"/><path class="{{ l.css }}" d="{{ l.d }}"/>{% endfor %} {% for x, t, a in c.ticks %}<text x="{{ x }}" y="{{ c.h - 5 }}" text-anchor="{{ a }}">{{ t }}</text>{% endfor %}</svg>
+            {% else %}
+              <p class="empty">No readings for this period.</p>
+            {% endif %}
+          </figure>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="empty">Proxmox did not return any history just now.</p>
+    {% endif %}
+  </section>
+{% endmacro %}
+
+{% macro tasklist(tasks, names=true) %}
+  <div class="scroll">
+    <table class="stack">
+      <thead>
+        <tr>
+          <th>When</th>
+          <th>What</th>
+          {% if names %}
+            <th>On</th>
+          {% endif %}
+          <th>Result</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tasks %}
+          <tr>
+            <td class="nowrap soft">{{ when(t.starttime) }}</td>
+            <td><strong>{{ task_name(t.type) }}</strong></td>
+            {% if names %}
+              <td>{% if t.g %}<a href="/guests/{{ t.machine }}/{{ t.g.vmid }}">{{ t.g.name }}</a>, {% endif %}{{ t.m.name }}</td>
+            {% endif %}
+            <td class="brk">{% if not t.status and not t.endtime %}<span class="state idle">{{ icon("busy") }}Running</span>{% elif task_ok(t) %}<span class="state ok">{{ icon("check") }}Done</span>{% else %}<span class="bad">{{ t.status }}</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
+
+{% macro term(socket, wait=false) %}
+  <div class="term" data-socket="{{ socket }}"{% if wait %} data-wait hidden{% endif %}></div>
+  <div class="keys" aria-label="Extra keys"{% if wait %} hidden{% endif %}>
+    {% for l, k in (("Esc", "\\u001b"), ("Tab", "\\t"), ("Ctrl C", "\\u0003"), ("Ctrl D", "\\u0004"), ("Up", "\\u001b[A"), ("Down", "\\u001b[B"), ("Left", "\\u001b[D"), ("Right", "\\u001b[C")) %}
+      <button class="btn s" type="button" data-key="{{ k }}">{{ l }}</button>
+    {% endfor %}
+  </div>
+{% endmacro %}
+
+{% macro term_files() %}
+  <script src="/static/vendor/xterm.js" defer></script>
+  <script src="/static/vendor/addon-fit.js" defer></script>
+  <script src="/static/terminal.js?v={{ v }}" defer></script>
+{% endmacro %}
+{# The secret is never sent back to the page. #}
+
+{% macro machine_fields(saved={}) %}
+  <div><label for="ma">Address at home</label><input id="ma" name="address" required placeholder="192.168.1.50" value="{{ saved.url or '' }}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+  <div><label for="mr">Short label, if you want one</label><input id="mr" name="ref" maxlength="3" placeholder="HL" value="{{ saved.ref or '' }}" autocomplete="off"></div>
+  <div><label for="mt">Token ID</label><input id="mt" name="token_id" required placeholder="root@pam!gateway" value="{{ saved.token_id or '' }}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+  <div><label for="ms">Token secret</label><input id="ms" name="token_secret" type="password"{% if saved %} placeholder="Leave empty to keep it"{% else %} required{% endif %} autocomplete="off"></div>
+{% endmacro %}
+{# Notes stay covered until asked for, because they often hold passwords. #}
+
+{% macro notes_panel(notes, api) %}
+  <section class="panel">
+    <h2>Notes</h2>
+    {% if notes %}
+      <details id="notes">
+        <summary>Show notes</summary>
+        <pre>{{ plain(notes) }}</pre>
+      </details>
+    {% else %}
+      <p class="empty">No notes yet.</p>
+    {% endif %}
+    <details id="notes-edit">
+      <summary>{{ "Edit notes" if notes else "Write notes" }}</summary>
+      <form data-api="{{ api }}/notes" data-then="{{ request.path }}">
+        <label for="nn">Notes</label><textarea id="nn" name="notes" maxlength="8000" rows="8" spellcheck="false">
+{{ notes }}</textarea>
+        <p class="hint">The same notes you see in Proxmox. Only admins see them here.</p>
+        <br><button class="btn go">Save notes</button>
+      </form>
+    </details>
+  </section>
+{% endmacro %}
+
+{% macro guest_options(views) %}
+  <option value="">Pick a container</option>
+  {% for k, m in views.items() %}
+    <optgroup label="{{ m.name }}">
+      {% for g in m.guests.values()|sort(attribute="name") %}
+        <option value="{{ k }}/{{ g.vmid }}">{{ g.name }}{% if first_ip(g) %} ({{ first_ip(g) }}){% endif %}</option>
+      {% endfor %}
+    </optgroup>
+  {% endfor %}
+{% endmacro %}
+
+{% macro address_fields(net={}, dns="") %}
+  <div>
+    <label for="mode">Address</label>
+    <select id="mode" name="mode" data-shows=".fixed">
+      <option value="static"{% if net.ip != "dhcp" %} selected{% endif %}>Fixed</option>
+      <option value="dhcp"{% if net.ip == "dhcp" %} selected{% endif %}>Automatic from router</option>
+    </select>
+  </div>
+  <div class="fixed"><label for="ip">IP address</label><input id="ip" name="ip" required placeholder="192.168.1.70/24" value="{{ net.ip if net.ip and net.ip != 'dhcp' }}" autocomplete="off"></div>
+  <div class="fixed"><label for="gw">Router</label><input id="gw" name="gw" placeholder="192.168.1.1" value="{{ net.gw or '' }}" autocomplete="off"></div>
+{% endmacro %}

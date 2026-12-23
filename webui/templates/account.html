@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}
+  Your account
+{% endblock %}
+
+{% block main %}
+  <div class="top">
+    <div>
+      <h1>{{ me.name }}</h1>
+      <p>{{ "Admin" if me.admin else "Member" }}</p>
+    </div>
+  </div>
+  <section class="panel">
+    <h2>Password</h2>
+    <form class="form" data-api="/api/account/password" data-reset>
+      <input class="sr" name="u" autocomplete="username" value="{{ me.name }}" tabindex="-1" aria-hidden="true" readonly>
+      <div><label for="cu">Current password</label><input id="cu" name="current" type="password" autocomplete="current-password" required></div>
+      <div>
+        <label for="pw">New password</label><input id="pw" name="password" type="password" minlength="12" autocomplete="new-password" required>
+        <p class="hint">At least 12 characters.</p>
+      </div>
+      <div class="acts"><button class="btn go">Change password</button></div>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Recovery codes</h2>
+    <p class="empty">{{ left }} left. Each signs you in once if you lose your phone.</p>
+    {{ ui.act("/api/account/recovery", "Make new codes", {}, "Make new recovery codes?", "The old ones stop working.") }}
+  </section>
+  <section class="panel">
+    <h2>Other devices</h2>
+    <p class="empty">You are signed out everywhere after 12 hours. Do it now if you left a session open somewhere.</p>
+    {{ ui.act("/api/account/signout-others", "Sign out other devices") }}
+  </section>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}
+  Activity
+{% endblock %}
+
+{% block main %}
+  <div class="top">
+    <div>
+      <h1>Activity</h1>
+    </div>
+  </div>
+  <div class="live" id="live">
+    <section class="panel">
+      <h2>Done through this gateway</h2>
+      {% if log %}
+        <div class="scroll">
+          <table class="stack">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Who</th>
+                <th>What</th>
+                <th>Result</th>
+                <th class="opt">From</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for a in log %}
+                <tr>
+                  <td class="nowrap soft">{{ when(a.ts) }}</td>
+                  <td>{{ a.who }}</td>
+                  <td class="brk"><strong>{{ a.action }}</strong>{% if a.target %} {{ a.target }}{% endif %}</td>
+                  <td class="brk">{% if a.ok %}<span class="state ok">{{ ui.icon("check") }}Done</span>{% else %}<span class="bad">{{ a.detail or "Failed" }}</span>{% endif %}</td>
+                  <td class="soft opt">{{ a.ip }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty">Nothing yet.</p>
+      {% endif %}
+    </section>
+    <section class="panel">
+      <h2>Reported by Proxmox</h2>
+      {% if tasks %}
+        {{ ui.tasklist(tasks) }}
+      {% else %}
+        <p class="empty">Nothing yet.</p>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}
+  Machines
+{% endblock %}
+
+{% block main %}
+  <div class="live" id="live">
+    <div class="top">
+      <div>
+        <h1>Machines</h1>
+        <p>The Proxmox computers this gateway manages.</p>
+      </div>
+    </div>
+    {% for k, m in views.items() %}
+      {% set n = m.node %}
+      <section class="panel {{ tone(k) }}">
+        <div class="head">
+          <h2><a href="/machines/{{ k }}">{{ m.name }}</a></h2>
+          {% if m.ok %}
+            <span class="state ok">{{ ui.icon("check") }}Answering</span>{% else %}<span class="state no">{{ ui.icon("alert") }}Not answering, last reading {{ ago(m.seen) }}</span>
+          {% endif %}
+        </div>
+        {% if n %}
+          <dl class="facts">
+            <div>
+              <dt>CPU</dt>
+              <dd>{{ "%.0f"|format((n.cpu or 0) * 100) }}% of {{ n.maxcpu }} cores{{ ui.meter(((n.cpu or 0) * 100)|round|int, 90) }}</dd>
+            </div>
+            <div>
+              <dt>Memory</dt>
+              <dd>{{ size(n.memory.used) }} of {{ size(n.memory.total) }}{{ ui.meter(pct(n.memory.used, n.memory.total), 90) }}</dd>
+            </div>
+            <div>
+              <dt>System disk</dt>
+              <dd>{{ size(n.rootfs.used) }} of {{ size(n.rootfs.total) }}{{ ui.meter(pct(n.rootfs.used, n.rootfs.total)) }}</dd>
+            </div>
+            <div>
+              <dt>Containers</dt>
+              <dd>{{ m.guests.values()|selectattr("status", "equalto", "running")|list|length }} of {{ m.guests|length }} running</dd>
+            </div>
+            <div>
+              <dt>Running for</dt>
+              <dd>{{ span(n.uptime) }}</dd>
+            </div>
+            <div>
+              <dt>Updates waiting</dt>
+              <dd>{{ m.updates|length if m.updates is not none else "Not known" }}</dd>
+            </div>
+          </dl>
+        {% else %}
+          <p class="empty">{{ m.error }}</p>
+        {% endif %}
+      </section>
+    {% endfor %}
+  </div>
+  <section class="panel" id="add">
+    <h2>Add a machine</h2>
+    <p class="hint">In Proxmox, open Datacenter, Permissions, API Tokens and click Add. Choose root@pam, untick Privilege Separation, and copy the secret, because it is only shown once.</p>
+    <form class="form" data-api="/api/machines" data-then="/machines">
+      {{ ui.machine_fields() }}
+      <div class="acts"><button class="btn go">Test and add</button></div>
+    </form>
+    <p class="hint">The secret is kept on the gateway's own disk and never shown again.</p>
+  </section>
+{% endblock %}

@@ -1,0 +1,14 @@
+[Unit]
+Description=Proxmox Gateway web page
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/proxmox-gateway/webui
+# One worker only: live readings, file locks and terminal limits are kept in its memory.
+ExecStart=/opt/proxmox-gateway/venv/bin/gunicorn --worker-class gthread --workers 1 --threads 24 --bind 127.0.0.1:5001 --access-logfile - app:app
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

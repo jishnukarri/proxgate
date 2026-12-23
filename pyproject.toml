@@ -1,0 +1,12 @@
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["webui", "tests"]
+
+[tool.ruff.lint]
+# Style, unused code, import order, likely bugs, modern syntax, simplifications.
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "N", "C4"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+

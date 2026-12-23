@@ -1,0 +1,80 @@
+{% import "_ui.html" as ui with context %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#3a0ca3">
+    <meta name="csrf" content="{{ csrf() }}">
+    <title>{% block title %}Proxmox Gateway{% endblock %}{% if self.title() != "Proxmox Gateway" %} | Proxmox Gateway{% endif %}</title>
+    <link rel="preload" href="/static/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="icon" href="/static/icon.svg">
+    <link rel="stylesheet" href="/static/app.css?v={{ v }}">
+
+    {% block head %}
+    {% endblock %}
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="app">
+      <div class="rail">
+        <div class="bar"><a class="brand" href="/">Proxmox Gateway</a><button class="btn s menu" aria-expanded="false" aria-controls="nav">{{ ui.icon("menu") }}Menu</button></div>
+        <nav id="nav" aria-label="Main">{% for k, label in nav %}<a href="{{ '/' if k == 'health' else '/' + k }}"{% if page == k %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+        <div class="who">
+          <a href="/account"{% if page == "account" %} aria-current="page"{% endif %}>{{ me.name }}</a>
+          <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf() }}"><button>Sign out</button></form>
+        </div>
+      </div>
+      <main id="main" tabindex="-1">
+        <p class="notice" id="lost" role="status" hidden>{{ ui.icon("alert") }}Lost contact with the gateway. What you see may be out of date.</p>
+
+        {% block main %}
+        {% endblock %}
+      </main>
+    </div>
+    <div id="says" role="status" aria-live="polite"></div>
+    <dialog id="ask" aria-labelledby="ask-h">
+      <form method="dialog">
+        <h2 id="ask-h"></h2>
+        <p></p>
+        <div class="typed"><label for="ask-i">Type <b></b> to confirm</label><input id="ask-i" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+        <div class="acts">
+          <button class="btn" formnovalidate value="no">Cancel</button>
+          <button class="btn go" value="yes"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="code" aria-labelledby="code-h">
+      <form method="dialog">
+        <h2 id="code-h">Confirm it is you</h2>
+        <p>This is a sensitive change, so enter a new code from your authenticator app.</p>
+        <div>
+          <label for="code-i">6-digit code</label><input id="code-i" class="code-in" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required>
+          <p class="bad" role="alert"></p>
+        </div>
+        <div class="acts">
+          <button class="btn" formnovalidate value="no">Cancel</button>
+          <button class="btn go" value="yes">Confirm</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="show" aria-labelledby="show-h">
+      <form method="dialog">
+        <h2 id="show-h"></h2>
+        <p></p>
+        <pre id="show-t"></pre>
+        <div class="acts">
+          <button type="button" class="btn" data-copy="#show-t">Copy</button>
+          <button class="btn go" value="no">Done</button>
+        </div>
+      </form>
+    </dialog>
+    {% for n in ("x", "alert", "check", "busy") %}
+      <template id="ic-{{ n }}">{{ ui.icon(n) }}</template>
+    {% endfor %}
+    <script src="/static/app.js?v={{ v }}" defer></script>
+
+    {% block scripts %}
+    {% endblock %}
+  </body>
+</html>

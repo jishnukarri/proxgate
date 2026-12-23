@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}
+  Containers
+{% endblock %}
+
+{% block main %}
+  <div class="top">
+    <div>
+      <h1>Containers</h1>
+      <p>{{ rows|length }} across {{ views|length }} machine{{ "" if views|length == 1 else "s" }}.</p>
+    </div>
+    <div class="acts">
+      <input class="filter" type="search" data-filter="#rows tr" placeholder="Find by name or address" aria-label="Find a container">
+      {% if me.admin %}
+        <a class="btn go" href="/guests/new">Create container</a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="live" id="live">
+    {% for m in views.values() if not m.ok %}
+      <p class="notice">{{ ui.icon("alert") }}{{ m.name }} is not answering. Its rows are from {{ ago(m.seen) }}.</p>
+    {% endfor %}
+    <section class="panel">
+      {% if rows %}
+        <div class="scroll">
+          <table class="stack">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>State</th>
+                <th>CPU</th>
+                <th>Memory</th>
+                <th>Disk</th>
+                <th>Address</th>
+                <th class="opt">Running for</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="rows">
+              {% for g in rows|sort(attribute="name") %}
+                {% set url = "/guests/" ~ g.machine ~ "/" ~ g.vmid %}
+                {% set on = g.status == "running" %}
+                <tr class="{{ tone(g.machine) }}">
+                  <td><strong><a href="{{ url }}">{{ g.name }}</a></strong><br><span class="soft">{{ g.m.ref }} {{ g.vmid }}, {{ g.m.name }}{{ ", VM" if g.type == "qemu" }}</span></td>
+                  <td>{{ ui.state(g.status) }}</td>
+                  <td class="nowrap opt">{{ "%.1f"|format((g.cpu or 0) * 100) ~ "% of " ~ g.maxcpu if on }}</td>
+                  <td class="nowrap">{% if on %}{{ size(g.mem) }} of {{ size(g.maxmem) }}{{ ui.meter(pct(g.mem, g.maxmem), 90) }}{% else %}<span class="soft">Up to {{ size(g.maxmem) }}</span>{% endif %}</td>
+                  <td class="nowrap opt">{% if g.disk %}{{ size(g.disk) }} of {{ size(g.maxdisk) }}{{ ui.meter(pct(g.disk, g.maxdisk), 85) }}{% else %}<span class="soft">{{ size(g.maxdisk) }}</span>{% endif %}</td>
+                  <td class="nowrap">{{ first_ip(g) or "" }}</td>
+                  <td class="nowrap soft opt">{{ span(g.uptime) if on }}</td>
+                  <td>
+                    <div class="acts">
+                      {% if on %}
+                        <a class="btn s" href="{{ url }}/terminal">Terminal</a>
+                      {% else %}
+                        {{ ui.act("/api" ~ url ~ "/power", "Start", {"action": "start"}, cls="s") }}
+                      {% endif %}
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="empty" id="none" hidden>No container matches that.</p>
+      {% else %}
+        <p class="empty">{{ "No containers yet. Create one to get started." if me.admin else "An admin has not given you any containers yet." }}</p>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

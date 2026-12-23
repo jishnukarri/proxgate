@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+
+{% block title %}
+  {{ m.name }}
+{% endblock %}
+
+{% block head %}
+  <link rel="stylesheet" href="/static/vendor/xterm.css">
+{% endblock %}
+
+{% block main %}
+  {% set n = m.node %}
+  {% set base = "/api/machines/" ~ m.key %}
+  <div class="top">
+    <div>
+      <a class="back" href="/machines">Machines</a>
+      <h1>{{ m.name }}</h1>
+      <p>{% if m.ok %}Running for {{ span(n.uptime) }}. Kernel {{ n.kernel }}.{% else %}Not answering. Last reading {{ ago(m.seen) }}.{% endif %}</p>
+    </div>
+    <div class="acts">
+      <a class="btn go" href="#shell">{{ ui.icon("terminal") }}Go to shell</a>
+      {{ ui.act(base ~ "/power", "Restart machine", {"action": "reboot"}, "Restart " ~ m.name ~ "?", "Every container on it goes down. Only those set to start with the machine come back by themselves.", m.name, cls="danger") }}
+      {{ ui.act(base ~ "/power", "Shut down", {"action": "shutdown"}, "Shut down " ~ m.name ~ "?", "Everything on it goes offline. You can only turn it back on by pressing its power button.", m.name, cls="danger") }}
+    </div>
+  </div>
+  <div class="live {{ tone(m.key) }}" id="live">
+    {% if n %}
+      <section class="panel">
+        <h2>Right now</h2>
+        <dl class="facts">
+          <div>
+            <dt>CPU</dt>
+            <dd>{{ "%.0f"|format((n.cpu or 0) * 100) }}% of {{ n.maxcpu }} cores{{ ui.meter(((n.cpu or 0) * 100)|round|int, 90) }}</dd>
+          </div>
+          <div>
+            <dt>Memory</dt>
+            <dd>{{ size(n.memory.used) }} of {{ size(n.memory.total) }}{{ ui.meter(pct(n.memory.used, n.memory.total), 90) }}</dd>
+          </div>
+          <div>
+            <dt>Swap</dt>
+            <dd>{{ size((n.swap or {}).used) }} of {{ size((n.swap or {}).total) }}{{ ui.meter(pct((n.swap or {}).used, (n.swap or {}).total)) }}</dd>
+          </div>
+          <div>
+            <dt>System disk</dt>
+            <dd>{{ size(n.rootfs.used) }} of {{ size(n.rootfs.total) }}{{ ui.meter(pct(n.rootfs.used, n.rootfs.total)) }}</dd>
+          </div>
+          <div>
+            <dt>Waiting for disk</dt>
+            <dd>{{ "%.1f"|format((n.wait or 0) * 100) }}%</dd>
+          </div>
+          <div>
+            <dt>Load, 1, 5 and 15 minutes</dt>
+            <dd>{{ (n.loadavg or [])|join(", ") }}</dd>
+          </div>
+          <div>
+            <dt>Processor</dt>
+            <dd>{{ (n.cpuinfo or {}).model }}</dd>
+          </div>
+        </dl>
+      </section>
+    {% endif %}
+  </div>
+  {% if notes is not none %}
+    {{ ui.notes_panel(notes, base) }}{% endif %} {{ ui.charts(charts, frame, frames) }}
+  <div class="even">
+    <section class="panel">
+      <h2>Physical disks</h2>
+      {% if m.disks %}
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Disk</th>
+                <th>Size</th>
+                <th>Health</th>
+                <th>Life left</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for d in m.disks %}
+                <tr>
+                  <td><strong>{{ d.model|replace("_", " ") }}</strong><br><span class="soft">{{ d.devpath }}, {{ d.type|upper }}</span></td>
+                  <td class="nowrap">{{ size(d.size) }}</td>
+                  <td>{% if d.health in ("PASSED", "OK") %}<span class="state ok">{{ ui.icon("check") }}Good</span>{% elif d.health in ("UNKNOWN", none) %}<span class="soft">Not reported</span>{% else %}<span class="state no">{{ ui.icon("alert") }}{{ d.health }}</span>{% endif %}</td>
+                  <td>{{ d.wearout ~ "%" if d.wearout is number else "Not reported" }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty">No disk details yet.</p>
+      {% endif %}
+    </section>
+    <section class="panel">
+      <h2>Network</h2>
+      {% if faces %}
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Address</th>
+                <th>Router</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for f in faces %}
+                <tr>
+                  <td><strong>{{ f.iface }}</strong> <span class="soft">{{ f.type }}</span></td>
+                  <td>{{ f.cidr or "None" }}</td>
+                  <td>{{ f.gateway or "" }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty">No network details just now.</p>
+      {% endif %}
+      <p class="hint">Changing the machine's own address can cut it off for good, so do that at the machine itself.</p>
+    </section>
+  </div>
+  <section class="panel">
+    <div class="head">
+      <h2>Updates</h2>
+      {{ ui.act(base ~ "/updates", "Check now", cls="s") }}
+    </div>
+    {% if m.updates %}
+      <p>{{ m.updates|length }} updates are waiting. Back up first, then run <code>apt full-upgrade</code> in the machine's terminal.</p>
+      <details>
+        <summary>Show the list</summary>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Package</th>
+                <th>Now</th>
+                <th>New</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for u in m.updates %}
+                <tr>
+                  <td>{{ u.Package }}</td>
+                  <td class="soft">{{ u.OldVersion }}</td>
+                  <td>{{ u.Version }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    {% else %}
+      <p class="empty">{{ "Up to date, as of the last check." if m.updates is not none else "Not known yet." }}</p>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <h2>Proxmox services</h2>
+    <details>
+      <summary>{{ m.services|selectattr("state", "equalto", "running")|list|length }} of {{ m.services|length }} running</summary>
+      <div class="scroll">
+        <table>
+          <tbody>
+            {% for s in m.services|sort(attribute="service") %}
+              <tr>
+                <td><strong>{{ s.service }}</strong><br><span class="soft">{{ s.desc }}</span></td>
+                <td>{{ "Running" if s.state == "running" else "Not running" }}</td>
+                <td class="num">{% if s.state == "running" %}{{ ui.act(base ~ "/services/" ~ s.service ~ "/restart", "Restart", {}, "Restart " ~ s.service ~ "?", "Containers keep running. This page may lose contact with " ~ m.name ~ " for a few seconds.", cls="s") }}{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+  <section class="panel" id="shell">
+    <div class="head">
+      <h2>Shell of {{ m.name }}</h2>
+      <div class="acts">
+        <span id="term-state" class="soft" role="status"></span>
+        <button class="btn go" id="again">Open shell</button>
+        <a class="btn" href="/machines/{{ m.key }}/terminal">Full page</a>
+      </div>
+    </div>
+    {% if signed %}
+      <p class="hint">Connected. You are signed in as root as soon as it opens. For a container, use <span class="mono">pct enter 101</span>, or <span class="mono">pct exec 101 -- bash -c "apt update"</span>.</p>
+    {% else %}
+      <ol class="steps">
+        <li>Open the shell.</li>
+        <li>Sign in as <strong>root</strong> with the password of {{ m.name }}. Nothing shows while you type a password.</li>
+        <li>Once you see <span class="mono">root@{{ m.name }}</span>, connect the gateway. It types one line for you, and from then on files, updates and terminals work for every container here without a password.</li>
+      </ol>
+      <br>
+      <div class="acts">
+        <button class="btn go" type="button" id="link-up" data-line="{{ line }}" data-check="{{ base }}/check" disabled>Connect the gateway</button>
+      </div>
+    {% endif %}
+    <br> {{ ui.term("/ws/machines/" ~ m.key, true) }}
+    {% if not signed %}
+      <details>
+        <summary>See the line it types</summary>
+        <pre>{{ line }}</pre>
+        <p class="hint">It lets this gateway sign in as root on {{ m.name }}. To take that back, remove the line ending in {{ key_name }} from /root/.ssh/authorized_keys there.</p>
+      </details>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <h2>How the gateway reaches {{ m.name }}</h2>
+    <form class="form" data-api="{{ base }}/access" data-then="/machines/{{ m.key }}">
+      {{ ui.machine_fields(saved) }}
+      <div class="acts"><button class="btn">Test and save</button></div>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Remove from this gateway</h2>
+    <p class="empty">{{ m.name }} and its containers keep running. People lose the access they had to them here.</p>
+    <div class="acts">
+      {{ ui.act(base ~ "/forget", "Remove " ~ m.name, {}, "Remove " ~ m.name ~ " from this gateway?", "Nothing on the machine itself changes. You can add it again later." ~ (" The gateway's key stays in /root/.ssh/authorized_keys there until you delete it." if signed else ""), m.name, "/machines", "danger") }}
+    </div>
+  </section>
+{% endblock %}
+
+{% block scripts %}
+  {{ ui.term_files() }}
+{% endblock %}

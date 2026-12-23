@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block title %}
+  Backups
+{% endblock %}
+
+{% block main %}
+  <div class="top">
+    <div>
+      <h1>Backups</h1>
+      <p>{% if missing %}{{ missing|length }} container{{ " has" if missing|length == 1 else "s have" }} no backup.{% elif files %}Every container has at least one backup.{% endif %}</p>
+    </div>
+  </div>
+  {% for o in offline %}
+    <p class="notice">{{ ui.icon("alert") }}{{ o }}</p>
+  {% endfor %}
+  {% if missing %}
+    <section class="panel">
+      <h2>Not backed up</h2>
+      <p class="hint">If the disk fails, these are gone.</p>
+      <div class="scroll">
+        <table class="stack">
+          <tbody>
+            {% for g in missing %}
+              <tr>
+                <td><strong><a href="/guests/{{ g.machine }}/{{ g.vmid }}/backups">{{ g.name }}</a></strong></td>
+                <td class="soft">{{ views[g.machine].ref }} {{ g.vmid }}, {{ size(g.disk or g.maxdisk) }}</td>
+                <td>
+                  {% if targets[g.machine] %}
+                    <div class="acts">
+                      {{ ui.act("/api/guests/" ~ g.machine ~ "/" ~ g.vmid ~ "/backup", "Back up now", {"storage": (targets[g.machine]|sort(attribute="avail", reverse=true)|first).storage}, cls="s") }}
+                    </div>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+  <section class="panel">
+    <h2>Automatic backups</h2>
+    {% if plans %}
+      <div class="scroll">
+        <table class="stack">
+          <thead>
+            <tr>
+              <th>Machine</th>
+              <th>When</th>
+              <th>Stored on</th>
+              <th>Covers</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in plans %}
+              <tr>
+                <td><strong>{{ views[p.machine].name }}</strong></td>
+                <td>{{ p.schedule }}{% if not p.get("enabled", 1) %} <span class="bad">Off</span>{% endif %}</td>
+                <td>{{ p.storage }}</td>
+                <td>{{ "Every container" if p.all else p.vmid }}</td>
+                <td>
+                  <div class="acts">
+                    {{ ui.act("/api/schedules/" ~ p.machine ~ "/" ~ p.id ~ "/delete", "Remove", {}, "Stop these automatic backups?", "Backups already made are kept.", cls="s danger") }}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="empty">Nothing is backed up automatically yet.</p>
+    {% endif %}
+    {% for k, list in targets.items() if list %}
+      <details>
+        <summary>Set up for {{ views[k].name }}</summary>
+        <form class="form" data-api="/api/schedules">
+          <input type="hidden" name="machine" value="{{ k }}">
+          <div>
+            <label for="d{{ k }}">Days</label>
+            <select id="d{{ k }}" name="days">
+              <option value="daily">Every day</option>
+              <option value="mon,wed,fri">Monday, Wednesday and Friday</option>
+              <option value="sun">Sunday</option>
+            </select>
+          </div>
+          <div><label for="a{{ k }}">Time</label><input id="a{{ k }}" name="at" type="time" value="03:00" required></div>
+          <div>
+            <label for="s{{ k }}">Keep them on</label>
+            <select id="s{{ k }}" name="storage">
+              {% for s in list %}
+                <option value="{{ s.storage }}">{{ s.storage }}, {{ size(s.avail) }} left</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div><label for="k{{ k }}">Keep the last</label><input id="k{{ k }}" name="keep" type="number" min="1" max="90" value="3" required></div>
+          <div class="acts"><button class="btn go">Turn on</button></div>
+        </form>
+      </details>
+    {% endfor %}
+  </section>
+  <section class="panel">
+    <h2>All backups</h2>
+    {% if files %}
+      <div class="scroll">
+        <table class="stack">
+          <thead>
+            <tr>
+              <th>Container</th>
+              <th>Made</th>
+              <th>Size</th>
+              <th>Stored on</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for b in files %}
+              {% set nm = b.guest.name if b.guest else b.vmid %}
+              <tr>
+                <td><strong>{{ nm }}</strong>{% if not b.guest %} <span class="soft">no longer exists</span>{% endif %}</td>
+                <td class="nowrap">{{ when(b.ctime) }}</td>
+                <td class="nowrap">{{ size(b.size) }}</td>
+                <td>{{ b.storage }}, {{ views[b.machine].name }}</td>
+                <td>
+                  <div class="acts">
+                    {{ ui.act("/api/backups/restore", "Restore", {"machine": b.machine, "storage": b.storage, "volid": b.volid}, "Restore this as a new container?", "The backup from " ~ when(b.ctime) ~ " becomes a separate container. The original is not touched.", then="/guests", cls="s") }}
+                    {% if not b.protected %}
+                      {{ ui.act("/api/storage/" ~ b.machine ~ "/" ~ b.storage ~ "/delete", "Delete", {"volid": b.volid}, "Delete this backup of " ~ nm ~ "?", "Made " ~ when(b.ctime) ~ ", " ~ size(b.size) ~ ". It cannot be recovered.", cls="s danger") }}
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% elif not offline %}
+      <p class="empty">There are no backups yet.</p>
+    {% endif %}
+  </section>
+{% endblock %}

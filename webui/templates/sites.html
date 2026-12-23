@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block title %}
+  Sites and ports
+{% endblock %}
+
+{% block main %}
+  <div class="top">
+    <div>
+      <h1>Sites and ports</h1>
+      <p>What people outside your home can reach, and which container it leads to.</p>
+    </div>
+    <div class="acts">{{ ui.act("/api/apply", "Apply again") }}</div>
+  </div>
+  <section class="panel live" id="sites">
+    <h2>Sites</h2>
+    {% if sites %}
+      <div class="scroll">
+        <table class="stack">
+          <thead>
+            <tr>
+              <th>Address</th>
+              <th>Leads to</th>
+              <th>State</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in sites %}
+              <tr>
+                <td class="brk"><strong><a href="https://{{ s.domain }}" target="_blank" rel="noopener noreferrer">{{ s.domain }}</a></strong></td>
+                <td>{% if s.g %}<a href="/guests/{{ s.g.machine }}/{{ s.g.vmid }}">{{ s.g.name }}</a><br><span class="soft">{{ s.ip or "no address" }}:{{ s.port }}</span>{% else %}<span class="bad">{{ s.guest }} was not found</span>{% endif %}</td>
+                <td>{% if s.g and s.g.status != "running" %}<span class="state no">{{ ui.icon("off") }}Container stopped</span>{% else %}{{ ui.answers(s) }}{% endif %}</td>
+                <td>
+                  <div class="acts">
+                    {{ ui.act("/api/sites/" ~ s.id ~ "/delete", "Remove", {}, "Remove " ~ s.domain ~ "?", "People can no longer open it. The container is not changed.", cls="s danger") }}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="empty">No public sites yet.</p>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <h2>Add a site</h2>
+    <form class="form" data-api="/api/sites" data-reset>
+      <div><label for="do">Address</label><input id="do" name="domain" required placeholder="photos.prox1.lon.jishnu.tech" autocapitalize="off" spellcheck="false"></div>
+      <div>
+        <label for="sg">Container</label>
+        <select id="sg" name="guest" required>{{ ui.guest_options(views) }}</select>
+      </div>
+      <div><label for="sp">Port inside it</label><input id="sp" name="port" type="number" min="1" max="65535" required placeholder="8080"></div>
+      <div class="acts"><button class="btn go">Add site</button></div>
+    </form>
+    <p class="hint">Addresses ending in .prox1.lon.jishnu.tech work straight away with HTTPS.</p>
+  </section>
+  <section class="panel live" id="ports">
+    <h2>Ports</h2>
+    {% if ports %}
+      <div class="scroll">
+        <table class="stack">
+          <thead>
+            <tr>
+              <th>Public port</th>
+              <th>Leads to</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in ports %}
+              <tr>
+                <td><strong>{{ p.protocol|upper }} {{ p.external_port }}</strong></td>
+                <td>{% if p.g %}<a href="/guests/{{ p.g.machine }}/{{ p.g.vmid }}">{{ p.g.name }}</a> <span class="soft">{{ p.ip or "no address" }}:{{ p.internal_port }}</span>{% else %}<span class="bad">{{ p.guest }} was not found</span>{% endif %}</td>
+                <td>
+                  <div class="acts">
+                    {{ ui.act("/api/ports/" ~ p.id ~ "/delete", "Close", {}, "Close " ~ p.protocol|upper ~ " port " ~ p.external_port ~ "?", "Anything using it is disconnected.", cls="s danger") }}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="empty">No ports are open. Games and other things that are not websites need one.</p>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <h2>Open a port</h2>
+    <form class="form" data-api="/api/ports" data-reset>
+      <div>
+        <label for="pr">Type</label>
+        <select id="pr" name="protocol">
+          <option value="tcp">TCP</option>
+          <option value="udp">UDP</option>
+        </select>
+      </div>
+      <div><label for="pe">Public port</label><input id="pe" name="external_port" type="number" min="1" max="65535" required placeholder="25565"></div>
+      <div>
+        <label for="pg">Container</label>
+        <select id="pg" name="guest" required>{{ ui.guest_options(views) }}</select>
+      </div>
+      <div><label for="pi">Port inside it</label><input id="pi" name="internal_port" type="number" min="1" max="65535" required placeholder="25565"></div>
+      <div class="acts"><button class="btn go">Open port</button></div>
+    </form>
+    <p class="hint">Oracle's own firewall must also allow the public port. You set that in the Oracle Cloud console.</p>
+  </section>
+{% endblock %}

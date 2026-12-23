@@ -1,0 +1,14 @@
+<section class="panel">
+  <h2>Update everything in {{ x.name }}</h2>
+  <p class="hint">Installs the newest versions from the container's own package list. Settings files you changed are kept. Apps run by Docker or installed by hand are not included.</p>
+  <br> {{ ui.act(api ~ "/update", "Update now", {}, "Update " ~ x.name ~ "?", "Services in it may restart. Take a snapshot first if you want a way back." ~ (" Public sites and this page may drop for a moment, because they go through it." if life else ""), cls="go") }}
+</section>
+<section class="panel live" id="live">
+  <h2>Last update</h2>
+  {% if update %}
+    <p>{% if update.state == "running" %}<strong>Running now.</strong> You can leave this page, it carries on.{% elif update.state == "done" %}<strong>Finished</strong> {{ when(update.changed) }}.{% elif update.state == "failed" %}<strong class="bad">Did not work.</strong> It stopped {{ when(update.changed) }}. The reason is usually in the last lines.{% else %}<strong class="bad">Cut off</strong> {{ when(update.changed) }}, before it finished. Run it again.{% endif %}</p>
+    <br> <pre class="tail">{{ update.log or "Starting." }}</pre>
+  {% else %}
+    <p class="empty">Not updated from here yet.</p>
+  {% endif %}
+</section>

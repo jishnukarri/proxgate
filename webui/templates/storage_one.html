@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}
+  {{ s.storage }}
+{% endblock %}
+
+{% block main %}
+  {% set api = "/api/storage/" ~ m.key ~ "/" ~ s.storage %}
+  {% set names = {"rootdir": "Container disk", "images": "Disk", "backup": "Backup", "vztmpl": "System", "iso": "Installer"} %}
+  <div class="top">
+    <div>
+      <a class="back" href="/storage">Storage</a>
+      <h1>{{ s.storage }}</h1>
+      <p>On {{ m.name }}. {{ size(s.maxdisk - s.disk) }} left of {{ size(s.maxdisk) }}.</p>
+    </div>
+  </div>
+  {% if catalog %}
+    <section class="panel">
+      <h2>Download a system</h2>
+      <p class="hint">New containers are built from these.</p>
+      <form class="form" data-api="{{ api }}/template">
+        <div>
+          <label for="te">System</label>
+          <select id="te" name="template">
+            {% for t in catalog %}
+              <option value="{{ t.template }}">{{ t.headline or t.template }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="acts"><button class="btn go">Download</button></div>
+      </form>
+    </section>
+  {% endif %}
+  <section class="panel live {{ tone(m.key) }}" id="live">
+    <h2>Biggest first</h2>
+    {% if rows %}
+      <div class="scroll">
+        <table class="stack">
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Kind</th>
+              <th>Belongs to</th>
+              <th>Size</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rows %}
+              {% set short = r.volid.split(":", 1)[1].split("/")[-1] %}
+              {% set g = m.guests.get(r.vmid|int) if r.vmid %}
+              <tr>
+                <td class="brk"><strong>{{ short }}</strong></td>
+                <td>{{ names.get(r.content, r.content) }}</td>
+                <td>{% if g %}<a href="/guests/{{ m.key }}/{{ g.vmid }}">{{ g.name }}</a>{% elif r.vmid %}<span class="soft">{{ r.vmid }}, no longer exists</span>{% endif %}</td>
+                <td class="nowrap">{{ size(r.size) }}</td>
+                <td>
+                  {% if r.content in ("backup", "vztmpl", "iso") and not r.protected %}
+                    <div class="acts">
+                      {{ ui.act(api ~ "/delete", "Delete", {"volid": r.volid}, "Delete this file?", short ~ ", " ~ size(r.size) ~ ". It cannot be recovered.", cls="s danger") }}
+                    </div>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="empty">Nothing is stored here.</p>
+    {% endif %}
+  </section>
+{% endblock %}

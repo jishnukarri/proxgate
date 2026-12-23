@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+
+{% block title %}
+  Health
+{% endblock %}
+
+{% block main %}
+  <div class="live" id="live">
+    {% set serious = problems|rejectattr("level", "equalto", "note")|list %}
+    <div class="top">
+      <div>
+        <h1>{% if guests %}{{ running|length }} of {{ guests|length }} containers running{% else %}No containers yet{% endif %}</h1>
+        <p>{% if serious|length == 1 %}One thing needs your attention.{% elif serious %}{{ serious|length }} things need your attention.{% elif not views and me.admin %}Start by adding a machine.{% elif not guests and not me.admin %}An admin has not given you any containers.{% else %}Everything that should be running is running.{% endif %}</p>
+      </div>
+      {% if me.admin %}
+        <a class="btn go" href="/guests/new">Create container</a>
+      {% endif %}
+    </div>
+    {% if me.admin and not views %}
+      <section class="panel">
+        <h2>Add your first machine</h2>
+        <p class="empty">Nothing to show until the gateway knows a Proxmox machine.</p>
+        <div class="acts"><a class="btn go" href="/machines#add">Add a machine</a></div>
+      </section>
+    {% endif %}
+    {% if problems %}
+      <section class="panel" aria-label="Needs attention">
+        <ul class="todo">{% for p in problems[:3] %}{{ item(p) }}{% endfor %}</ul>
+        {% if problems|length > 3 %}
+          <details id="more">
+            <summary>{{ problems|length - 3 }} more</summary>
+            <ul class="todo">{% for p in problems[3:] %}{{ item(p) }}{% endfor %}</ul>
+          </details>
+        {% endif %}
+      </section>
+    {% endif %}
+    <div class="maps">
+      {% for k, m in views.items() %}
+        {% set rows = field_rows(m.guests.values()) %}
+        {% set most = rows|map(attribute="guests")|map("length")|list|max if rows else 1 %}
+        <section class="sheet {{ tone(k) }}{{ ' stale' if not m.ok }}" style="--w:{{ [[most * 0.75, 1]|max, 2.2]|min }}" aria-label="{{ m.name }}">
+          <header>
+            <h2>{% if me.admin %}<a href="/machines/{{ k }}">{{ m.name }}</a>{% else %}{{ m.name }}{% endif %}</h2>
+            {% if m.node %}
+              <dl>
+                <div>
+                  <dt>CPU</dt>
+                  <dd>{{ "%.0f"|format((m.node.cpu or 0) * 100) }}% <small>of {{ m.node.maxcpu }} cores</small></dd>
+                </div>
+                <div>
+                  <dt>Memory</dt>
+                  <dd>{{ size((m.node.memory or {}).used) }} <small>of {{ size((m.node.memory or {}).total) }}</small></dd>
+                </div>
+              </dl>
+            {% endif %}
+          </header>
+          {% if not m.ok %}
+            <p class="notice">{{ ui.icon("alert") }}{% if m.seen %}Not answering. These readings are from {{ ago(m.seen) }}.{% else %}{{ m.error or "Waiting for the first reading." }}{% endif %}</p>
+          {% endif %}
+          {% for r in rows %}
+            <div class="row">{% for g in r.guests %}{% set p = pct(g.mem, g.maxmem) %}<a class="field{{ ' off' if g.status != 'running' }}{{ ' hot' if p >= 90 }}" href="/guests/{{ k }}/{{ g.vmid }}" style="--g:{{ g.grow // 1048576 }};--f:{{ p if g.status == 'running' else 0 }}%" title="{{ g.name }}"><span>{{ m.ref }} {{ g.vmid }}</span><strong>{{ g.name }}</strong><em>{% if g.status == "running" %}{{ size(g.mem) }} of {{ size(g.maxmem) }}{% else %}Stopped{% endif %}</em></a>{% endfor %}</div>
+          {% else %}
+            <p class="empty">{{ "No containers here yet." if m.ok }}</p>
+          {% endfor %}
+        </section>
+      {% endfor %}
+    </div>
+    {% if guests %}
+      <p class="hint">Each block is a container. Its width is the memory it may use, and the coloured level is the memory in use now.</p>
+    {% endif %}
+    {% if me.admin or sites %}
+      <div class="{{ 'two' if stores }}">
+        <section class="panel">
+          <div class="head">
+            <h2>Public sites</h2>
+            {% if me.admin %}
+              <a href="/sites">Manage sites</a>
+            {% endif %}
+          </div>
+          {% if sites %}
+            <div class="scroll">
+              <table class="stack">
+                <tbody>
+                  {% for s in sites %}
+                    <tr>
+                      <td class="brk"><strong><a href="https://{{ s.domain }}" rel="noopener noreferrer" target="_blank">{{ s.domain }}</a></strong></td>
+                      <td class="soft">{{ s.g.name if s.g else s.guest }}{% if s.ip %}, {{ s.ip }}:{{ s.port }}{% endif %}</td>
+                      <td>{{ ui.answers(s) }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <p class="empty">Nothing is public yet. Add a site to reach a container from outside your home.</p>
+          {% endif %}
+        </section>
+        {% if stores %}
+          <section class="panel">
+            <div class="head">
+              <h2>Storage left</h2>
+              <a href="/storage">All storage</a>
+            </div>
+            <ul class="stores">
+              {% for s in stores[:5] %}
+                {% set p = pct(s.disk, s.maxdisk) %}
+                <li>
+                  <div><span>{{ s.storage }}, {{ s.machine }}</span><b>{{ size(s.maxdisk - s.disk) }}</b></div>
+                  {{ ui.meter(p) }}
+                </li>
+              {% endfor %}
+            </ul>
+          </section>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}
+
+{% macro item(p) %}
+  <li class="{{ {'bad': 'lv-bad', 'warn': 'warn', 'note': 'note'}[p.level] }}">
+    <span class="m">{{ ui.icon("info" if p.level == "note" else "alert") }}</span>
+    <div>
+      <strong>{{ p.title }}</strong>
+      <p>{{ p.detail }}</p>
+    </div>
+    {% if me.admin and p.api %}
+      {{ ui.act(p.api, p.act, {"onboot": 1}, cls="s") }}{% elif me.admin or p.url.startswith("/guests") %}<a class="btn s" href="{{ p.url if me.admin else p.url|replace('/settings', '') }}">{{ p.act if me.admin else "Open container" }}</a>
+    {% endif %}
+  </li>
+{% endmacro %}

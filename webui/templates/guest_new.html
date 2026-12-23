@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block title %}
+  Create container
+{% endblock %}
+
+{% block main %}
+  {% set m = views[key] %}
+  <div class="top">
+    <div>
+      <a class="back" href="/guests">Containers</a>
+      <h1>Create container</h1>
+    </div>
+  </div>
+  {% if offline %}
+    <p class="notice">{{ ui.icon("alert") }}{{ offline }}</p>
+  {% endif %}
+  <form class="live" data-api="/api/guests" data-then="/guests" autocomplete="off">
+    <section class="panel">
+      <h2>What and where</h2>
+      <div class="form">
+        <div>
+          <label for="ma">Machine</label>
+          <select id="ma" name="machine" data-go="/guests/new?machine=">
+            {% for k, v in views.items() %}
+              <option value="{{ k }}"{% if k == key %} selected{% endif %}>{{ v.name }}{% if not v.ok %} (not answering){% endif %}</option>
+            {% endfor %}
+          </select>
+          {% if m.node.memory %}
+            <p class="hint">{{ size(m.node.memory.total - m.node.memory.used) }} memory free.</p>
+          {% endif %}
+        </div>
+        <div><label for="nm">Name</label><input id="nm" name="name" required placeholder="photos" autocapitalize="off" spellcheck="false"></div>
+        <div>
+          <label for="te">System</label>
+          {% if templates %}
+            <select id="te" name="template">
+              {% for t in templates %}
+                <option value="{{ t.volid }}">{{ t.volid.split("/")[-1].split(".tar")[0].split("_")[0]|replace("-standard", "")|replace("-default", "")|replace("-", " ") }}</option>
+              {% endfor %}
+            </select>
+          {% else %}
+            <p class="empty">No system is downloaded on {{ m.name }} yet.</p>
+          {% endif %}
+          <p class="hint"><a href="/storage">Download another system</a> under Storage.</p>
+        </div>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Size</h2>
+      <div class="form">
+        <div><label for="co">Cores</label><input id="co" name="cores" type="number" min="1" max="{{ m.node.maxcpu or 128 }}" value="2" required></div>
+        <div><label for="me">Memory, MB</label><input id="me" name="memory" type="number" min="64" value="1024" required></div>
+        <div><label for="di">Disk, GB</label><input id="di" name="disk" type="number" min="1" max="4096" value="8" required></div>
+        <div>
+          <label for="st">Disk goes on</label>
+          <select id="st" name="storage">
+            {% for s in disks %}
+              <option value="{{ s.storage }}">{{ s.storage }}, {{ size(s.avail) }} left</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Network</h2>
+      <div class="form">{{ ui.address_fields({"ip": "dhcp"}) }}</div>
+      <p class="hint">Pick Fixed if you plan to give it a public site and your router hands out changing addresses.</p>
+    </section>
+    <section class="panel">
+      <h2>Signing in to it</h2>
+      <p class="hint">Set a password, an SSH key, or both. The user is root.</p>
+      <div class="form">
+        <div><label for="pw">Root password</label><input id="pw" name="password" type="password" minlength="8" autocomplete="new-password"></div>
+        <div class="wide"><label for="ss">SSH public key</label><textarea id="ss" name="ssh" class="mono" spellcheck="false" placeholder="ssh-ed25519 AAAA…"></textarea></div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="form">
+        <label class="check wide"><input type="checkbox" name="onboot" checked><span>Start with {{ m.name }}</span></label><label class="check wide"><input type="checkbox" name="start" checked><span>Start it as soon as it is ready</span></label>
+        <div class="acts">
+          <button class="btn go"{% if not templates or not disks %} disabled{% endif %}>Create container</button>
+          <a class="btn" href="/guests">Cancel</a>
+        </div>
+      </div>
+    </section>
+  </form>
+{% endblock %}

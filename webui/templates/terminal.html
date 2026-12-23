@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}
+  {{ title }} terminal
+{% endblock %}
+
+{% block head %}
+  <link rel="stylesheet" href="/static/vendor/xterm.css">
+{% endblock %}
+
+{% block main %}
+  <div class="top">
+    <div>
+      <a class="back" href="{{ back }}">{{ title }}</a>
+      <h1>Terminal</h1>
+      <p>{% if off %}{{ title }} is stopped.{% elif signed %}You are signed in as root{% if host %}. Commands here affect every container on {{ title }}{% endif %}.{% elif host %}Sign in with a user on {{ title }} itself, usually root. Commands here affect every container on it.{% else %}Press Enter if it is blank, then sign in with a user inside {{ title }}, usually root. {% if me.admin %}<a href="/guests/{{ x.machine }}/{{ x.vmid }}/files">Connect it</a> to skip the password.{% endif %}{% endif %}</p>
+    </div>
+    <div class="acts">
+      {% if off %}
+        {{ ui.act("/api/guests/" ~ x.machine ~ "/" ~ x.vmid ~ "/power", "Start " ~ title, {"action": "start"}, then=request.path, cls="go") }}
+      {% else %}
+        <span id="term-state" class="soft" role="status">Connecting</span>
+        <button class="btn go" id="again" hidden>Connect again</button>
+      {% endif %}
+    </div>
+  </div>
+  {% if not off %}
+    {{ ui.term(socket) }}{% endif %}{% endblock %} {% block scripts %}{% if not off %}{{ ui.term_files() }}
+  {% endif %}
+{% endblock %}

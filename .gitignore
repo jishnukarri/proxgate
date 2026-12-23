@@ -1,2 +1,7 @@
 .env
 /ssl/
+venv/
+__pycache__/
+*.pyc
+/.local/
+/.venv/

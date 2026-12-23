@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}
+  People
+{% endblock %}
+
+{% block main %}
+  <div class="top">
+    <div>
+      <h1>People</h1>
+      <p>Admins manage everything. Everyone else sees only the containers you give them.</p>
+    </div>
+  </div>
+  <section class="panel">
+    <h2>Invite someone</h2>
+    <form class="form" data-api="/api/people/invite" data-reset>
+      <div><label for="nm">Name</label><input id="nm" name="name" required minlength="2" maxlength="32" autocomplete="off" autocapitalize="off"></div>
+      <label class="check wide"><input type="checkbox" name="admin"><span>Make them an admin<span class="hint">They can change or delete anything, including this page's users.</span></span></label>
+      <div class="acts"><button class="btn go">Create invitation</button></div>
+    </form>
+  </section>
+  {% if invites %}
+    <section class="panel">
+      <h2>Waiting to join</h2>
+      <div class="scroll">
+        <table class="stack">
+          <tbody>
+            {% for i in invites %}
+              <tr>
+                <td><strong>{{ i.name }}</strong></td>
+                <td class="soft">{{ "Reset link" if i.user_id else "Invitation" }}, ends {{ when(i.expires) }}</td>
+                <td>
+                  <div class="acts">{{ ui.act("/api/people/invite/cancel", "Cancel", {"name": i.name}, cls="s") }}</div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+  {% for u in users %}
+    {% set have = grants(u.id) %}
+    {% set api = "/api/people/" ~ u.id %}
+    <section class="panel">
+      <div class="head">
+        <div>
+          <h2>{{ u.name }}{% if u.id == me.id %} (you){% endif %}</h2>
+          <p class="soft">{{ "Admin" if u.admin else "Member, " ~ have|length ~ " container" ~ ("" if have|length == 1 else "s") }}. {% if not u.active %}<span class="bad">Blocked.</span>{% elif not u.totp_ok %}Has not finished setting up.{% else %}{% if u.last_login %}Last signed in {{ ago(u.last_login) }}.{% else %}Has not signed in yet.{% endif %}{% endif %}</p>
+        </div>
+        {% if u.id != me.id %}
+          <div class="acts">
+            {{ ui.act(api ~ "/reset", "Reset sign-in", {}, "Make a reset link for " ~ u.name ~ "?", "They choose a new password and connect an authenticator again.", cls="s") }}
+            {% if u.active %}
+              {{ ui.act(api ~ "/disable", "Block", {}, "Block " ~ u.name ~ "?", "They are signed out everywhere and open terminals close.", cls="s") }}
+            {% else %}
+              {{ ui.act(api ~ "/enable", "Unblock", cls="s") }}
+            {% endif %}
+            {{ ui.act(api ~ "/remove", "Remove", {}, "Remove " ~ u.name ~ "?", "Their containers are not changed.", u.name, cls="s danger") }}
+          </div>
+        {% endif %}
+      </div>
+      {% if not u.admin %}
+        <details id="u{{ u.id }}"{% if not have %} open{% endif %}>
+          <summary>Choose their containers</summary>
+          <form data-api="{{ api }}/access">
+            <div class="scroll">
+              <table>
+                <tbody>
+                  {% for k, m in views.items() %}
+                    {% for g in m.guests.values()|sort(attribute="name") %}
+                      {% set now = have.get((k, g.vmid), "none") %}
+                      <tr>
+                        <td><strong>{{ g.name }}</strong><br><span class="soft">{{ m.ref }} {{ g.vmid }}</span></td>
+                        <td style="width:220px">
+                          <select name="access:{{ k }}:{{ g.vmid }}" aria-label="Access to {{ g.name }}">
+                            {% for v, l in (("none", "Hidden"), ("view", "Can look"), ("control", "Can control")) %}
+                              <option value="{{ v }}"{% if v == now %} selected{% endif %}>{{ l }}</option>
+                            {% endfor %}
+                          </select>
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            <p class="hint">Can control means start, stop, snapshots, backups, and full access to everything inside: files, updates and terminal. Size, address and deleting stay with admins.</p>
+            <br><button class="btn go">Save access</button>
+          </form>
+        </details>
+      {% endif %}
+    </section>
+  {% endfor %}
+{% endblock %}

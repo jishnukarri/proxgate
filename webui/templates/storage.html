@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}
+  Storage
+{% endblock %}
+
+{% block main %}
+  <div class="top">
+    <div>
+      <h1>Storage</h1>
+      <p>Space for container disks, backups and downloaded systems.</p>
+    </div>
+  </div>
+  <div class="live" id="live">
+    {% set kinds = {"rootdir": "containers", "images": "VM disks", "backup": "backups", "vztmpl": "systems", "iso": "installers", "snippets": "snippets", "import": "imports"} %}
+    {% for k, m in views.items() %}
+      <section class="panel {{ tone(k) }}">
+        <h2>{{ m.name }}</h2>
+        {% if not m.ok %}
+          <p class="notice">{{ ui.icon("alert") }}Not answering. Last reading {{ ago(m.seen) }}.</p>
+        {% endif %}
+        <div class="scroll">
+          <table class="stack">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Used</th>
+                <th>Left</th>
+                <th>Holds</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for s in m.storages %}
+                {% set p = pct(s.disk, s.maxdisk) %}
+                <tr>
+                  <td><strong><a href="/storage/{{ k }}/{{ s.storage }}">{{ s.storage }}</a></strong></td>
+                  <td style="width:36%">{% if s.status != "available" %}<span class="bad">Unavailable</span>{% else %}{{ p }}% of {{ size(s.maxdisk) }}{{ ui.meter(p) }}{% endif %}</td>
+                  <td><strong>{{ size((s.maxdisk or 0) - (s.disk or 0)) }}</strong></td>
+                  <td class="soft">{% for c in (s.content or "").split(",") %}{{ kinds.get(c, c) }}{{ ", " if not loop.last }}{% endfor %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {% endfor %}
+  </div>
+{% endblock %}
