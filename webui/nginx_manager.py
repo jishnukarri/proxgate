@@ -10,6 +10,14 @@ from store import guest_for, load_json
 CONFIG_FILE = config.NGINX_DIR / "routes.conf"
 DOMAIN_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+")
 
+# Nginx stops uploads at 1 MB by default. Each app sets its own limit, so let large files through,
+# and stream them so they never fill this server's disk.
+UPLOADS = [
+    "    client_max_body_size 50000m;",
+    "    client_body_buffer_size 1m;",
+    "    proxy_request_buffering off;",
+]
+
 
 def validate_domain(domain):
     domain = (domain or "").strip().lower().rstrip(".")
@@ -76,6 +84,7 @@ def render(routes, guests):
             "    listen 443 ssl;",
             f"    server_name {domain};",
             *_tls(),
+            *UPLOADS,
             "",
         ]
         if ip:

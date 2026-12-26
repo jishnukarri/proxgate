@@ -344,6 +344,8 @@ def test_nginx_never_shows_the_wrong_site():
     assert text.index("default_server") < text.index("up.example.com"), "unknown names need their own answer"
     down = text[text.rindex("down.example.com") :]
     assert "return 503" in down and "proxy_pass" not in down
+    up = text[text.rindex("server_name up.example.com") : text.index("down.example.com")]
+    assert "client_max_body_size 50000m;" in up and "proxy_request_buffering off;" in up, "photo uploads must fit"
     twin = [
         {"name": "web", "machine": "prox1", "ip": "10.0.0.1"},
         {"name": "web", "machine": "prox2", "ip": "10.0.0.2"},
